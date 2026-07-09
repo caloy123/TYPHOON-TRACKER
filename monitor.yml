@@ -1,0 +1,37 @@
+name: Davao Bulletin Monitor
+
+on:
+  schedule:
+    # Runs every 30 minutes, all year. During typhoon season this is
+    # when it matters; the rest of the year it just finds nothing.
+    - cron: "*/30 * * * *"
+  workflow_dispatch: {}   # lets you trigger it manually from the Actions tab
+
+permissions:
+  contents: write
+
+jobs:
+  check-and-download:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repo
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies
+        run: pip install requests beautifulsoup4
+
+      - name: Run monitor
+        run: python monitor.py
+
+      - name: Commit and push any new bulletins
+        run: |
+          git config user.name "davao-bulletin-bot"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/
+          git diff --quiet --cached || git commit -m "Update: Davao bulletin check $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git push

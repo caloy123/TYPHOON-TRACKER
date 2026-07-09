@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Davao Region — Typhoon Bulletin Watch</title>
+<style>
+  :root {
+    --bg: #0e1620;
+    --bg-panel: #141f2b;
+    --line: #263241;
+    --text: #e7edf3;
+    --muted: #8494a6;
+    --alert: #ff7a45;
+    --alert-dim: #4a2c1e;
+    --safe: #4fd1a5;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--sans);
+    line-height: 1.5;
+  }
+  header {
+    border-bottom: 1px solid var(--line);
+    padding: 28px 24px 22px;
+  }
+  .wrap { max-width: 780px; margin: 0 auto; }
+  .eyebrow {
+    font-family: var(--mono);
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--alert);
+    text-transform: uppercase;
+    margin-bottom: 8px;
+  }
+  h1 {
+    font-size: 26px;
+    margin: 0 0 6px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .sub { color: var(--muted); font-size: 14px; }
+  main { padding: 28px 24px 60px; }
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--muted);
+    margin-bottom: 28px;
+    padding-bottom: 20px;
+    border-bottom: 1px solid var(--line);
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted);
+    flex-shrink: 0;
+  }
+  .dot.live { background: var(--safe); box-shadow: 0 0 0 3px rgba(79,209,165,0.15); }
+  #empty {
+    padding: 40px 20px;
+    text-align: center;
+    color: var(--muted);
+    border: 1px dashed var(--line);
+    border-radius: 8px;
+    font-size: 14px;
+  }
+  .card {
+    background: var(--bg-panel);
+    border: 1px solid var(--line);
+    border-left: 3px solid var(--alert);
+    border-radius: 6px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+  }
+  .card-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    flex-wrap: wrap;
+    margin-bottom: 10px;
+  }
+  .card-time {
+    font-family: var(--mono);
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .kw-list {
+    display: flex; flex-wrap: wrap; gap: 6px;
+    margin: 10px 0 14px;
+  }
+  .kw {
+    font-family: var(--mono);
+    font-size: 11px;
+    background: var(--alert-dim);
+    color: var(--alert);
+    padding: 3px 8px;
+    border-radius: 4px;
+    text-transform: capitalize;
+  }
+  .dl {
+    display: inline-block;
+    font-family: var(--mono);
+    font-size: 13px;
+    color: var(--bg);
+    background: var(--alert);
+    padding: 7px 14px;
+    border-radius: 5px;
+    text-decoration: none;
+    font-weight: 600;
+  }
+  .dl:hover { opacity: 0.88; }
+  footer {
+    border-top: 1px solid var(--line);
+    padding: 20px 24px 40px;
+    color: var(--muted);
+    font-size: 12px;
+    font-family: var(--mono);
+  }
+  footer a { color: var(--muted); }
+  code {
+    font-family: var(--mono);
+    background: var(--bg-panel);
+    padding: 1px 5px;
+    border-radius: 3px;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="wrap">
+    <div class="eyebrow">PAGASA · Automated Monitor</div>
+    <h1>Davao Region Typhoon Bulletin Watch</h1>
+    <div class="sub">Auto-checks PAGASA's Tropical Cyclone Bulletin every 30 minutes. Downloads a bulletin here only when a Davao Region area is listed as affected.</div>
+  </div>
+</header>
+
+<main>
+  <div class="wrap">
+    <div class="status-row">
+      <div class="dot" id="status-dot"></div>
+      <span id="status-text">Loading status…</span>
+    </div>
+
+    <div id="list"></div>
+    <div id="empty" style="display:none;">No bulletins have mentioned Davao Region yet. This page updates itself — check back during an active typhoon.</div>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap">
+    Source: <a href="https://www.pagasa.dost.gov.ph/tropical-cyclone/severe-weather-bulletin" target="_blank" rel="noopener">pagasa.dost.gov.ph</a> ·
+    Checked by a scheduled job in <code>monitor.py</code>, run via GitHub Actions.
+  </div>
+</footer>
+
+<script>
+async function load() {
+  const statusDot = document.getElementById('status-dot');
+  const statusText = document.getElementById('status-text');
+  const list = document.getElementById('list');
+  const empty = document.getElementById('empty');
+
+  try {
+    const res = await fetch('manifest.json', { cache: 'no-store' });
+    if (!res.ok) throw new Error('no manifest yet');
+    const data = await res.json();
+
+    if (data.last_checked) {
+      const d = new Date(data.last_checked);
+      statusDot.classList.add('live');
+      statusText.textContent = `Last checked: ${d.toLocaleString()} UTC`;
+    } else {
+      statusText.textContent = 'Waiting for first check…';
+    }
+
+    if (!data.bulletins || data.bulletins.length === 0) {
+      empty.style.display = 'block';
+      return;
+    }
+
+    data.bulletins.forEach(b => {
+      const card = document.createElement('div');
+      card.className = 'card';
+
+      const time = new Date(b.downloaded_at).toLocaleString();
+      const filename = b.local_file.split('/').pop();
+
+      card.innerHTML = `
+        <div class="card-top">
+          <strong>${filename}</strong>
+          <span class="card-time">${time} UTC</span>
+        </div>
+        <div class="kw-list">
+          ${b.matched_keywords.map(k => `<span class="kw">${k}</span>`).join('')}
+        </div>
+        <a class="dl" href="${b.local_file}" download>Download PDF</a>
+      `;
+      list.appendChild(card);
+    });
+  } catch (e) {
+    statusText.textContent = 'No data yet — the monitor hasn\'t run for the first time.';
+  }
+}
+load();
+</script>
+
+</body>
+</html>
